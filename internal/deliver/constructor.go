@@ -79,6 +79,7 @@ func NewWithSigner(cfg *config.Config, spool *queue.Queue, log Logger, signer Si
 		resolver:    netResolver{r: net.DefaultResolver},
 		dialer:      &net.Dialer{Timeout: config.Duration(cfg.Delivery.ConnectionTimeout)},
 		tlsSessions: tls.NewLRUClientSessionCache(64),
+		sessions:    sessionPool{idle: make([]*smtpSession, 0, maxIdleSessions)},
 		orderIPs:    shuffleIPs,
 		orderMX:     shuffleMX,
 		next:        spool.Next,

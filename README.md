@@ -245,6 +245,8 @@ Mail is durably queued before outboxd reports SMTP acceptance. If the process or
 
 Delivery is at least once: if a crash or lost final SMTP response occurs after a recipient accepts `DATA` but before local completion is recorded, a message can be delivered again. Recipient acceptance cannot be guaranteed: recipient policy, invalid addresses, DNS, network failures and sending reputation remain outside outboxd's control.
 
+Successful outbound SMTP connections are reused for sequential messages to the same MX server, including different recipient domains routed to that server. Reuse follows current MX and filtered IP results, preserves TLS policy and checks that the session supports each message's required extensions. The pool retains at most 32 idle connections overall and two per MX, expires idle connections after 30 seconds and retires connections after five minutes or 100 successful transactions. Idle connections are additional to active delivery concurrency limits and are closed on shutdown. These bounds are internal defaults; no configuration is needed.
+
 Permanent failures and exhausted retries move to the dead-letter area. Corrupt entries are isolated rather than stopping unrelated delivery. Retention pruning runs at daemon startup and periodically while serving.
 
 The spool must be private to the outboxd service account. Do not place symlinks, junctions, mount points or files created by other processes below it.

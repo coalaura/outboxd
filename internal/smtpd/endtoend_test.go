@@ -97,10 +97,19 @@ func TestEndToEndLocalPath(t *testing.T) {
 		t.Fatal("outbound DATA timeout")
 	}
 
-	select {
-	case <-mx.sessionDone:
-	case <-time.After(5 * time.Second):
-		t.Fatal("mx session timeout")
+	deadline := time.Now().Add(5 * time.Second)
+
+	for {
+		messages, _ := spool.Stats()
+		if messages == 0 {
+			break
+		}
+
+		if time.Now().After(deadline) {
+			t.Fatal("outbound queue completion timeout")
+		}
+
+		time.Sleep(time.Millisecond)
 	}
 
 	dcancel()
@@ -109,6 +118,12 @@ func TestEndToEndLocalPath(t *testing.T) {
 	case <-delivDone:
 	case <-time.After(5 * time.Second):
 		t.Fatal("deliverer hang")
+	}
+
+	select {
+	case <-mx.sessionDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("mx session timeout after shutdown")
 	}
 
 	if spool.Len() != 0 {

@@ -1188,11 +1188,12 @@ func TestOrdinaryDeliveryPathRegression(t *testing.T) {
 
 	await(t, mx.dataDone, 3*time.Second, "DATA")
 
-	// Wait session end so Finish can complete before inspecting queue.
-	awaitSession(t, mx, 3*time.Second)
+	awaitQueueEmpty(t, q)
 
 	cancel()
 	<-done
+
+	awaitSession(t, mx, 3*time.Second)
 
 	if q.Len() != 0 {
 		t.Fatal("queue should finish")

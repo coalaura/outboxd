@@ -74,6 +74,7 @@ type Deliverer struct {
 	// When nil, Go's system roots are used.
 	tlsRootCAs  *x509.CertPool
 	tlsSessions tls.ClientSessionCache
+	sessions    sessionPool
 
 	// orderIPs rotates sorted candidates before truncation. Production shuffles;
 	// tests may replace it for deterministic ordering.

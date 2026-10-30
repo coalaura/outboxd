@@ -20,8 +20,9 @@ func (d *Deliverer) Run(ctx context.Context) error {
 	d.log.Printf("Delivery started with %d queued message(s)\n", d.queue.Len())
 
 	defer d.requeueParked()
+	defer d.sessions.close()
 
-	// Registered first so it runs last: cancel() must fire before we wait.
+	// Cancel before waiting; close idle sessions after all workers return.
 	var wg sync.WaitGroup
 
 	defer wg.Wait()

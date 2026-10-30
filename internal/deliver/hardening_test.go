@@ -139,7 +139,7 @@ func servePlainSMTP(conn net.Conn, accepted chan<- struct{}, dataBytes chan<- st
 		switch {
 		case strings.HasPrefix(line, "EHLO"):
 			_, _ = io.WriteString(conn, "250 mx\r\n")
-		case strings.HasPrefix(line, "MAIL") || strings.HasPrefix(line, "RCPT"):
+		case strings.HasPrefix(line, "MAIL") || strings.HasPrefix(line, "RCPT") || strings.HasPrefix(line, "NOOP"):
 			_, _ = io.WriteString(conn, "250 ok\r\n")
 		case strings.HasPrefix(line, "DATA"):
 			_, _ = io.WriteString(conn, "354 go\r\n")
@@ -397,6 +397,7 @@ func TestAttemptSeparatesSameDomainBodyVariants(t *testing.T) {
 	cfg := testDeliverCfg()
 
 	d := New(cfg, q, nopLogger{})
+	t.Cleanup(d.sessions.close)
 
 	d.SetResolver(&fixedResolver{
 		mx:  map[string][]*net.MX{"example.com": {{Host: "mx.example.com."}}},
@@ -449,7 +450,7 @@ func TestAttemptSeparatesSameDomainBodyVariants(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if connections.Load() != 2 || queued.Recipients[0].Status != queue.StatusSent || queued.Recipients[1].Status != queue.StatusSent {
+	if connections.Load() != 1 || queued.Recipients[0].Status != queue.StatusSent || queued.Recipients[1].Status != queue.StatusSent {
 		t.Fatalf("connections=%d recipients=%+v", connections.Load(), queued.Recipients)
 	}
 

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"net"
+	"time"
 )
 
 func (d *Deliverer) effectiveTLS() outboundTLS {
@@ -20,7 +21,7 @@ func (d *Deliverer) effectiveTLS() outboundTLS {
 	}
 }
 
-func (d *Deliverer) connect(ctx context.Context, candidate mxCandidate, noExtensions bool) (*Client, error) {
+func (d *Deliverer) connect(ctx context.Context, candidate mxCandidate, opts MailOpts) (*smtpSession, error) {
 	trace := d.newDebugTrace()
 
 	host := candidate.host
@@ -48,12 +49,37 @@ func (d *Deliverer) connect(ctx context.Context, candidate mxCandidate, noExtens
 		return nil, errNoUsableIP
 	}
 
+	session := d.sessions.take(host, ips, opts)
+	if session != nil {
+		session.client.bindContext(ctx)
+
+		err = session.client.noop()
+		if err == nil {
+			d.debugf("reusing delivery SMTP session with %s (%s): messages=%d\n", host, session.ip, session.messages)
+
+			return session, nil
+		}
+
+		session.client.Close()
+
+		d.debugf("discarding stale delivery SMTP session with %s (%s): %s\n", host, session.ip, err)
+	}
+
 	var last error
 
 	for _, ip := range ips {
-		client, err := d.dialAndSession(ctx, host, ip, noExtensions)
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+
+		client, err := d.dialAndSession(ctx, host, ip, !opts.UTF8 && !opts.EightBit)
 		if err == nil {
-			return client, nil
+			return &smtpSession{
+				client:  client,
+				host:    host,
+				ip:      ip,
+				created: time.Now(),
+			}, nil
 		}
 
 		last = err

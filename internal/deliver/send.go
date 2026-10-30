@@ -18,7 +18,13 @@ func (d *Deliverer) send(ctx context.Context, envelope *queue.Envelope, candidat
 	messageSize := envelope.MessageSize(indexes[0])
 	eightBit := envelope.MessageEightBit(indexes[0])
 
-	client, err := d.connect(ctx, candidate, !envelope.SMTPUTF8 && !eightBit)
+	opts := MailOpts{
+		Size:     messageSize,
+		UTF8:     envelope.SMTPUTF8,
+		EightBit: eightBit,
+	}
+
+	session, err := d.connect(ctx, candidate, opts)
 
 	trace.mark("connect")
 
@@ -26,7 +32,16 @@ func (d *Deliverer) send(ctx context.Context, envelope *queue.Envelope, candidat
 		return false, err
 	}
 
-	defer client.Close()
+	client := session.client
+	reusable := false
+
+	defer func() {
+		if reusable {
+			d.sessions.put(session)
+		} else {
+			client.Close()
+		}
+	}()
 
 	if envelope.SMTPUTF8 {
 		supported, _ := client.Extension("SMTPUTF8")
@@ -46,11 +61,7 @@ func (d *Deliverer) send(ctx context.Context, envelope *queue.Envelope, candidat
 		}
 	}
 
-	err = client.Mail(envelope.Sender, MailOpts{
-		Size:     messageSize,
-		UTF8:     envelope.SMTPUTF8,
-		EightBit: eightBit,
-	})
+	err = client.Mail(envelope.Sender, opts)
 
 	trace.mark("mail")
 
@@ -211,9 +222,8 @@ func (d *Deliverer) send(ctx context.Context, envelope *queue.Envelope, candidat
 		recipient.Detail = normalizeDiagnostic(fmt.Sprintf("%s: %s", host, reply))
 	}
 
-	_ = client.Quit()
-
-	trace.mark("quit")
+	// Only a fully acknowledged DATA transaction leaves a reusable session.
+	reusable = true
 
 	d.debugf("delivery %s SMTP transaction with %s completed: recipients=%d bytes=%d %s\n", envelope.ID, host, len(indexes), written, trace)
 

@@ -22,6 +22,7 @@ type MailOpts struct {
 
 // Client is an outbound SMTP submission client built on net/textproto.
 type Client struct {
+	transport   net.Conn
 	conn        net.Conn
 	text        *textproto.Conn
 	ext         map[string]string
@@ -29,7 +30,8 @@ type Client struct {
 	command     time.Duration
 	submission  time.Duration
 	bounded     *boundedResponseConn
-	stopWatch   context.CancelFunc
+	stopWatch   func() bool
+	watchDone   chan struct{}
 	ctxDeadline time.Time
 }
 
@@ -41,20 +43,36 @@ type dataWriter struct {
 }
 
 func (c *Client) bindContext(ctx context.Context) {
-	watch, stop := context.WithCancel(context.Background())
-
 	c.ctxDeadline, _ = ctx.Deadline()
-	c.stopWatch = stop
 
-	conn := c.conn
+	conn := c.transport
+	done := make(chan struct{})
 
-	go func() {
-		select {
-		case <-ctx.Done():
-			_ = conn.Close()
-		case <-watch.Done():
+	c.watchDone = done
+
+	c.stopWatch = context.AfterFunc(ctx, func() {
+		_ = conn.Close()
+		close(done)
+	})
+}
+
+func (c *Client) unbindContext() bool {
+	stopped := true
+
+	if c.stopWatch != nil {
+		stopped = c.stopWatch()
+		if !stopped {
+			// A running cancellation must finish before ownership can change.
+			<-c.watchDone
 		}
-	}()
+
+		c.stopWatch = nil
+		c.watchDone = nil
+	}
+
+	c.ctxDeadline = time.Time{}
+
+	return stopped
 }
 
 func (c *Client) setDeadline(timeout time.Duration) {
@@ -268,20 +286,21 @@ func (c *Client) Quit() error {
 
 // Close aborts the connection.
 func (c *Client) Close() error {
-	if c.stopWatch != nil {
-		c.stopWatch()
-		c.stopWatch = nil
-	}
+	c.unbindContext()
 
-	if c.text != nil {
-		return c.text.Close()
-	}
-
-	if c.conn != nil {
-		return c.conn.Close()
+	if c.transport != nil {
+		// Abort directly, including TLS sessions, without waiting on close_notify.
+		return c.transport.Close()
 	}
 
 	return nil
+}
+
+func (c *Client) noop() error {
+	c.setDeadline(c.command)
+	defer c.conn.SetDeadline(time.Time{})
+
+	return c.cmd(250, "NOOP")
 }
 
 func (d *dataWriter) Write(p []byte) (int, error) {
@@ -348,6 +367,7 @@ func NewClient(conn net.Conn, command, submission time.Duration) *Client {
 	bounded := &boundedResponseConn{Conn: conn}
 
 	return &Client{
+		transport:  conn,
 		conn:       conn,
 		text:       textproto.NewConn(bounded),
 		ext:        make(map[string]string),
