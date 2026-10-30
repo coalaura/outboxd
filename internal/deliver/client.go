@@ -11,7 +11,10 @@ import (
 	"time"
 )
 
-const bestEffortQuitTimeout = time.Second
+const (
+	bestEffortQuitTimeout = time.Second
+	reuseProbeTimeout     = 2 * time.Second
+)
 
 // MailOpts controls MAIL FROM parameters.
 type MailOpts struct {
@@ -297,7 +300,8 @@ func (c *Client) Close() error {
 }
 
 func (c *Client) noop() error {
-	c.setDeadline(c.command)
+	// A silent cached peer must not consume the normal SMTP command budget.
+	c.setDeadline(min(c.command, reuseProbeTimeout))
 	defer c.conn.SetDeadline(time.Time{})
 
 	return c.cmd(250, "NOOP")

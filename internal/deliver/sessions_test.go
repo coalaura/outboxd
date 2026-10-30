@@ -31,6 +31,7 @@ type sessionTestPeer struct {
 	probes      atomic.Int64
 	finalReply  string
 	stale       bool
+	silent      bool
 	wg          sync.WaitGroup
 }
 
@@ -88,6 +89,12 @@ func (p *sessionTestPeer) serve(conn net.Conn) {
 			p.probes.Add(1)
 
 			if p.stale {
+				return
+			}
+
+			if p.silent {
+				_, _ = io.Copy(io.Discard, conn)
+
 				return
 			}
 		case strings.Contains(line, "temporary@"):
@@ -163,6 +170,72 @@ func TestSessionStaleProbeReconnectsBeforeMail(t *testing.T) {
 	if peer.connections.Load() != 2 || peer.messages.Load() != 2 || peer.probes.Load() != 1 {
 		t.Fatalf("connections = %d, messages = %d, probes = %d", peer.connections.Load(), peer.messages.Load(), peer.probes.Load())
 	}
+}
+
+func TestSessionSilentProbeReconnectsBeforeMail(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		peer := &sessionTestPeer{silent: true}
+
+		d := newSessionTestDeliverer(t, peer)
+		d.command = 5 * time.Minute
+
+		envelope := sessionTestEnvelope("dest@example.com")
+
+		done, err := d.send(context.Background(), envelope, mxCandidate{host: "mx.example.com"}, 0, []int{0})
+		if !done || err != nil {
+			t.Fatalf("first send = %v, %v", done, err)
+		}
+
+		envelope = sessionTestEnvelope("next@example.com")
+
+		started := time.Now()
+
+		done, err = d.send(context.Background(), envelope, mxCandidate{host: "mx.example.com"}, 0, []int{0})
+
+		if !done || err != nil || envelope.Recipients[0].Status != queue.StatusSent {
+			t.Fatalf("fallback send = %v, %v, recipients = %+v", done, err, envelope.Recipients)
+		}
+
+		elapsed := time.Since(started)
+		if elapsed != 2*time.Second {
+			t.Fatalf("silent probe delayed fallback by %v, want 2s", elapsed)
+		}
+
+		if peer.connections.Load() != 2 || peer.messages.Load() != 2 || peer.probes.Load() != 1 {
+			t.Fatalf("connections = %d, messages = %d, probes = %d", peer.connections.Load(), peer.messages.Load(), peer.probes.Load())
+		}
+	})
+}
+
+func TestClientReuseProbeRespectsAttemptDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		conn, peer := net.Pipe()
+		defer peer.Close()
+
+		go func() {
+			_, _ = io.Copy(io.Discard, peer)
+		}()
+
+		client := NewClient(conn, 5*time.Minute, 5*time.Minute)
+		defer client.Close()
+
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+
+		client.bindContext(ctx)
+
+		started := time.Now()
+
+		err := client.noop()
+		if err == nil {
+			t.Fatal("silent peer probe succeeded")
+		}
+
+		elapsed := time.Since(started)
+		if elapsed != time.Second {
+			t.Fatalf("probe took %v, want attempt deadline of 1s", elapsed)
+		}
+	})
 }
 
 func TestSessionDataFailureIsNotReusedOrReplayed(t *testing.T) {
@@ -333,22 +406,24 @@ func TestSessionPoolBoundsAndShutdown(t *testing.T) {
 		pool.put(newPoolTestSession(t, "same.example.com"))
 	}
 
-	if len(pool.idle) != maxIdleSessionsPerHost {
-		t.Fatalf("per-host idle = %d", len(pool.idle))
+	idle := sessionPoolIdleCount(&pool)
+	if idle != maxIdleSessionsPerHost {
+		t.Fatalf("per-host idle = %d", idle)
 	}
 
 	for index := range maxIdleSessions {
 		pool.put(newPoolTestSession(t, fmt.Sprintf("mx%d.example.com", index)))
 	}
 
-	if len(pool.idle) != maxIdleSessions {
-		t.Fatalf("global idle = %d", len(pool.idle))
+	idle = sessionPoolIdleCount(&pool)
+	if idle != maxIdleSessions {
+		t.Fatalf("global idle = %d", idle)
 	}
 
 	pool.close()
 	pool.put(newPoolTestSession(t, "late.example.com"))
 
-	if len(pool.idle) != 0 {
+	if sessionPoolIdleCount(&pool) != 0 {
 		t.Fatal("shutdown retained idle connections")
 	}
 }
@@ -366,7 +441,7 @@ func TestSessionPoolExpiration(t *testing.T) {
 
 		synctest.Wait()
 
-		if len(pool.idle) != 0 {
+		if sessionPoolIdleCount(&pool) != 0 {
 			t.Fatal("idle timeout did not retire session")
 		}
 
@@ -379,7 +454,7 @@ func TestSessionPoolExpiration(t *testing.T) {
 
 		synctest.Wait()
 
-		if len(pool.idle) != 0 {
+		if sessionPoolIdleCount(&pool) != 0 {
 			t.Fatal("maximum age did not retire session")
 		}
 
@@ -387,7 +462,7 @@ func TestSessionPoolExpiration(t *testing.T) {
 		session.messages = sessionMaxMessages - 1
 		pool.put(session)
 
-		if len(pool.idle) != 0 {
+		if sessionPoolIdleCount(&pool) != 0 {
 			t.Fatal("message limit did not retire session")
 		}
 	})
@@ -423,7 +498,7 @@ func TestSessionPoolOldTimerCannotCloseNewOwner(t *testing.T) {
 
 		pool.expire(session)
 
-		if len(pool.idle) != 1 {
+		if sessionPoolIdleCount(&pool) != 1 {
 			t.Fatal("old timer expired a renewed idle lease")
 		}
 
@@ -431,7 +506,7 @@ func TestSessionPoolOldTimerCannotCloseNewOwner(t *testing.T) {
 
 		synctest.Wait()
 
-		if len(pool.idle) != 0 {
+		if sessionPoolIdleCount(&pool) != 0 {
 			t.Fatal("renewed idle lease did not expire")
 		}
 	})
@@ -469,6 +544,13 @@ func sessionTestEnvelope(addresses ...string) *queue.Envelope {
 	}
 
 	return envelope
+}
+
+func sessionPoolIdleCount(pool *sessionPool) int {
+	pool.mu.Lock()
+	defer pool.mu.Unlock()
+
+	return len(pool.idle)
 }
 
 func newPoolTestSession(t *testing.T, host string) *smtpSession {
