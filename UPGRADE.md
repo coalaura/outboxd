@@ -1,5 +1,23 @@
 # Upgrade Guide
 
+## Upgrading to v0.8.0
+
+v0.8.0 adds bounded outbound SMTP connection reuse and a shared TLS minimum with per-path overrides. Existing v0.7.0 configurations still load and queued mail remains compatible; no queue migration is required. SMTP connection reuse is automatic and requires no configuration. Upgrades from v0.5.1 and earlier must first apply the [v0.6.0 configuration migration](#upgrading-to-v060) below.
+
+Review `tls.minimum_version` before restarting: it now applies to outbound SMTP delivery and WKD HTTPS lookups as well as both submission listeners. The default remains `"1.2"`. If you previously set `"1.3"` for submission, delivery and WKD now also require TLS 1.3 unless overridden. To preserve their previous TLS 1.2 minimum while keeping submission at TLS 1.3, use:
+
+```yaml
+tls:
+  minimum_version: "1.3"
+  minimum_version_override:
+    delivery: "1.2"
+    wkd: "1.2"
+```
+
+Merge these fields into the existing `tls` section, retaining certificate settings. Overrides are optional and accept `"1.2"` or `"1.3"` for `submission`, `delivery` and `wkd`; omitted paths inherit the global minimum. A TLS version mismatch fails the connection rather than retrying in plaintext.
+
+Stop the daemon and privately back up the configuration before replacing the binary. Apply any desired TLS overrides, then follow [updating configuration comments and defaults](README.md#updating-configuration-comments-and-defaults) to refresh the generated configuration comments while retaining configured values. Run `check` as the service account before restarting. TLS policy changes require a restart.
+
 ## Upgrading to v0.7.0
 
 v0.7.0 adds opt-in recipient WKD discovery and private caching. Configurations and queued mail from v0.6.0 remain compatible; no configuration or queue migration is required. WKD discovery stays disabled unless `openpgp.use_wkd` is explicitly enabled. Upgrades from v0.5.1 and earlier must first apply the [v0.6.0 configuration migration](#upgrading-to-v060) below.
