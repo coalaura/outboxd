@@ -1,4 +1,8 @@
-# outboxd
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/banner.svg">
+  <source media="(prefers-color-scheme: light)" srcset=".github/banner-light.svg">
+  <img alt="outboxd - an outbound mail server, illustrated as an outbox with queued envelopes and a signed letter lifting out for delivery." src=".github/banner-light.svg">
+</picture>
 
 [![codecov](https://codecov.io/gh/coalaura/outboxd/graph/badge.svg?token=0UH3AOB8ST)](https://codecov.io/gh/coalaura/outboxd)&nbsp;
 [![golang](https://img.shields.io/badge/built%20in-go-5AC2D9?logo=go)](https://go.dev)
