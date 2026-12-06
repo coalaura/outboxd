@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/coalaura/outboxd/internal/config"
 	"github.com/coalaura/outboxd/internal/netpolicy"
 )
 
@@ -159,12 +160,12 @@ func (client *wkdClient) fetch(ctx context.Context, endpoint *url.URL, ips []net
 	return keyData, nil
 }
 
-func newWKDClient() *wkdClient {
+func newWKDClient(cfg *config.Config) *wkdClient {
 	dialer := &net.Dialer{Timeout: wkdDialTimeout}
 
 	return &wkdClient{
 		lookupIP:  net.DefaultResolver.LookupIP,
 		dial:      dialer.DialContext,
-		tlsConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+		tlsConfig: &tls.Config{MinVersion: cfg.MinimumTLSVersion("wkd")},
 	}
 }

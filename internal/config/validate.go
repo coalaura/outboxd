@@ -156,10 +156,20 @@ func (cfg *Config) Validate() error {
 		return errors.New("TLS certificate and private-key paths are required")
 	}
 
-	switch cfg.TLS.MinimumVersion {
-	case "1.2", "1.3":
-	default:
+	if tlsVersion(cfg.TLS.MinimumVersion) == 0 {
 		return fmt.Errorf("tls.minimum_version must be 1.2 or 1.3, got %q", cfg.TLS.MinimumVersion)
+	}
+
+	for path, version := range cfg.TLS.MinimumVersionOverride {
+		switch path {
+		case "submission", "delivery", "wkd":
+		default:
+			return fmt.Errorf("unknown tls.minimum_version_override path %q: must be submission, delivery or wkd", path)
+		}
+
+		if tlsVersion(version) == 0 {
+			return fmt.Errorf("tls.minimum_version_override.%s must be 1.2 or 1.3, got %q", path, version)
+		}
 	}
 
 	openPGPSenders := make(map[string]struct{}, len(cfg.OpenPGP.Identities))

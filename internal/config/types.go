@@ -52,11 +52,12 @@ type ReplyRejectionRecipient struct {
 }
 
 type TLS struct {
-	Mode                   string `yaml:"mode"`
-	AllowSelfSignedServing bool   `yaml:"allow_self_signed_serving"`
-	CertificateFile        string `yaml:"certificate_file"`
-	PrivateKeyFile         string `yaml:"private_key_file"`
-	MinimumVersion         string `yaml:"minimum_version"`
+	Mode                   string            `yaml:"mode"`
+	AllowSelfSignedServing bool              `yaml:"allow_self_signed_serving"`
+	CertificateFile        string            `yaml:"certificate_file"`
+	PrivateKeyFile         string            `yaml:"private_key_file"`
+	MinimumVersion         string            `yaml:"minimum_version"`
+	MinimumVersionOverride map[string]string `yaml:"minimum_version_override"`
 }
 
 type Domain struct {

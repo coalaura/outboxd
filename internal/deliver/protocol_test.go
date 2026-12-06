@@ -35,6 +35,14 @@ type initialEHLOUnsafeCase struct {
 	required bool
 }
 
+type deliveryTLSMinimumCase struct {
+	name     string
+	global   string
+	override string
+	peerMax  uint16
+	wantData bool
+}
+
 // sessionSnapshot is an immutable view of one SMTP session for tests.
 type sessionSnapshot struct {
 	Commands  []string
@@ -108,6 +116,7 @@ type fakeMX struct {
 	extUTF8         bool
 	ext8bit         bool
 	cert            tls.Certificate
+	maxTLSVersion   uint16
 	brokenTLS       bool // handshake fails after 220
 	startTLSEr      bool // STARTTLS command returns 454
 	initialEHLOCode int
@@ -260,7 +269,10 @@ func (mx *fakeMX) handle(c net.Conn, log *sessionLog) {
 				return
 			}
 
-			cfg := &tls.Config{Certificates: []tls.Certificate{mx.cert}}
+			cfg := &tls.Config{
+				Certificates: []tls.Certificate{mx.cert},
+				MaxVersion:   mx.maxTLSVersion,
+			}
 
 			tlsConn := tls.Server(rw, cfg)
 
@@ -1056,6 +1068,63 @@ func TestTLSVerifiedTrusted(t *testing.T) {
 
 	if mx.conns.Load() != 1 {
 		t.Fatalf("conns=%d want 1", mx.conns.Load())
+	}
+}
+
+func TestTLSMinimumVersion(t *testing.T) {
+	cert, pool, _ := mintCert(t, "mx.ex.com")
+
+	tests := []deliveryTLSMinimumCase{
+		{name: "inherit 1.2", global: "1.2", peerMax: tls.VersionTLS12, wantData: true},
+		{name: "inherit 1.3 rejects 1.2", global: "1.3", peerMax: tls.VersionTLS12},
+		{name: "lower delivery minimum", global: "1.3", override: "1.2", peerMax: tls.VersionTLS12, wantData: true},
+		{name: "raise delivery minimum", global: "1.2", override: "1.3", peerMax: tls.VersionTLS12},
+		{name: "inherit 1.3 accepts 1.3", global: "1.3", peerMax: tls.VersionTLS13, wantData: true},
+		{name: "override 1.3 accepts 1.3", global: "1.2", override: "1.3", peerMax: tls.VersionTLS13, wantData: true},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			mx := &fakeMX{startTLS: true, cert: cert, maxTLSVersion: test.peerMax}
+			addr := startFakeMX(t, mx)
+			spool := openQueue(t)
+
+			cfg := deliverCfg()
+			cfg.TLS.MinimumVersion = test.global
+			cfg.TLS.MinimumVersionOverride = map[string]string{"submission": "1.2", "wkd": "1.2"}
+			cfg.Delivery.TLSMode = "opportunistic"
+			cfg.Delivery.AllowPlaintext = new(true)
+			cfg.Delivery.MaxAttempts = 1
+
+			if test.override != "" {
+				cfg.TLS.MinimumVersionOverride["delivery"] = test.override
+			}
+
+			worker := deliver.New(cfg, spool, memLog{})
+			worker.SetTLSRootCAs(pool)
+
+			wireMX(t, worker, "ex.com", "mx.ex.com", addr)
+			addEnvelope(t, spool, "minimum", "a@ex.com", "b@ex.com", "ex.com", false, false, nil)
+
+			cancel, done := runDeliverer(t, worker)
+
+			if test.wantData {
+				await(t, mx.dataDone, 5*time.Second, "DATA")
+			} else {
+				awaitSession(t, mx, 5*time.Second)
+			}
+
+			cancel()
+			<-done
+
+			if mx.anyData() != test.wantData {
+				t.Fatalf("DATA sent = %v, want %v", mx.anyData(), test.wantData)
+			}
+
+			if mx.conns.Load() != 1 {
+				t.Fatalf("unexpected reconnect after TLS negotiation: %d connections", mx.conns.Load())
+			}
+		})
 	}
 }
 

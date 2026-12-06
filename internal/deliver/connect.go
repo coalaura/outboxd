@@ -227,7 +227,7 @@ func (d *Deliverer) dialAndSession(ctx context.Context, mxHost string, ip net.IP
 func (d *Deliverer) upgradeTLS(client *Client, mxHost string, policy outboundTLS) error {
 	cfg := &tls.Config{
 		ServerName:         mxHost, // SNI is the MX hostname even when dialing an explicit IP
-		MinVersion:         tls.VersionTLS12,
+		MinVersion:         d.cfg.MinimumTLSVersion("delivery"),
 		ClientSessionCache: d.tlsSessions,
 	}
 

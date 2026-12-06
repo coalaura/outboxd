@@ -200,6 +200,15 @@ Discovery is not a substitute for key trust. WKD authenticates publication throu
 
 ## TLS Certificates
 
+`tls.minimum_version` sets the TLS floor for both submission listeners, outbound SMTP delivery and WKD HTTPS lookups. It accepts `"1.2"` (the default) or `"1.3"`; connections negotiate the highest mutually supported version. Optional entries in `tls.minimum_version_override` can raise or lower the floor for `submission`, `delivery` or `wkd`; omitted paths inherit the global minimum. For example, the following requires TLS 1.3 except for outbound SMTP, which also permits TLS 1.2. Version policy changes require a restart.
+
+```yaml
+tls:
+  minimum_version: "1.3"
+  minimum_version_override:
+    delivery: "1.2"
+```
+
 Certificate deployment is intentionally left to the operator so outboxd can be used with any certificate authority or existing automation. The `outboxd` service account must be able to read both configured files. On Unix, the private key must have no group or other permission bits; use mode `0600` and ownership that permits the service account to read it. Do not weaken the key permissions to make an external certificate directory accessible. Copying or deploying certificate material into a private location such as `/opt/outboxd/data/tls` is one compatible approach, but outboxd does not prescribe or install that automation.
 
 outboxd checks the configured certificate and key during TLS handshakes, rate-limited to avoid filesystem reads on every connection. A valid changed pair is loaded automatically; no signal, systemd reload or restart is needed. If a transient read or validation failure occurs while files are replaced, outboxd continues serving the previously loaded certificate while it remains valid and retries on a later handshake. Once the old certificate expires, an invalid replacement cannot be used and affected TLS handshakes fail. The guided installer's Certbot hook copies renewed files into the root-controlled `/opt/outboxd/tls` directory so a compromised service account cannot redirect a root renewal hook through a replaced parent directory.

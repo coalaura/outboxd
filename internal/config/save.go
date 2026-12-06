@@ -87,12 +87,13 @@ func (cfg *Config) marshal() ([]byte, error) {
 		"$.reply_rejection.read_timeout":           {yaml.HeadComment(" SMTP command read timeout (maximum 5m)")},
 		"$.reply_rejection.write_timeout":          {yaml.HeadComment(" SMTP response write timeout (maximum 5m)")},
 
-		"$.tls":                           {yaml.HeadComment("\n# TLS used by the submission listeners")},
+		"$.tls":                           {yaml.HeadComment("\n# submission certificates and TLS version policy for all connections")},
 		"$.tls.mode":                      {yaml.HeadComment(` "self_signed" is development-only; use "files" with a publicly trusted certificate in production`)},
 		"$.tls.allow_self_signed_serving": {yaml.HeadComment(" explicit development-only opt-in required to serve with a self-signed certificate")},
 		"$.tls.certificate_file":          {yaml.HeadComment(" certificate chain; relative paths are resolved below data_directory")},
 		"$.tls.private_key_file":          {yaml.HeadComment(" TLS private key; relative paths are resolved below data_directory")},
-		"$.tls.minimum_version":           {yaml.HeadComment(` minimum accepted TLS version: "1.2" or "1.3"`)},
+		"$.tls.minimum_version":           {yaml.HeadComment(` minimum TLS version for submission, delivery and WKD: "1.2" or "1.3"`)},
+		"$.tls.minimum_version_override":  {yaml.HeadComment(` optional per-path minimums: submission, delivery, wkd; each accepts "1.2" or "1.3", omitted paths inherit minimum_version`)},
 
 		"$.domains": {yaml.HeadComment("\n# sending domains (1 to 128); each has an independent DKIM key; the most specific domain matching From signs the message")},
 

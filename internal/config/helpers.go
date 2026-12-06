@@ -6,13 +6,14 @@ import (
 	"time"
 )
 
-// MinimumTLSVersion returns the configured floor for the submission listeners.
-func (cfg *Config) MinimumTLSVersion() uint16 {
-	if cfg.TLS.MinimumVersion == "1.3" {
-		return tls.VersionTLS13
+// MinimumTLSVersion returns the validated TLS floor for submission, delivery or wkd.
+func (cfg *Config) MinimumTLSVersion(path string) uint16 {
+	version, ok := cfg.TLS.MinimumVersionOverride[path]
+	if !ok {
+		version = cfg.TLS.MinimumVersion
 	}
 
-	return tls.VersionTLS12
+	return tlsVersion(version)
 }
 
 // Allows reports whether the user may send as the given address. Exact entries
@@ -48,4 +49,15 @@ func Duration(value string) time.Duration {
 	duration, _ := time.ParseDuration(value)
 
 	return duration
+}
+
+func tlsVersion(version string) uint16 {
+	switch version {
+	case "1.2":
+		return tls.VersionTLS12
+	case "1.3":
+		return tls.VersionTLS13
+	default:
+		return 0
+	}
 }

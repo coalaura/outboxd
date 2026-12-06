@@ -16,6 +16,7 @@ import (
 
 	pgp "github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
+	"github.com/coalaura/outboxd/internal/config"
 )
 
 type wkdLookupCase struct {
@@ -34,6 +35,61 @@ type wkdKeyCase struct {
 	data      []byte
 	recipient string
 	wantError bool
+}
+
+type wkdTLSMinimumCase struct {
+	name      string
+	global    string
+	override  string
+	peerMax   uint16
+	wantError bool
+}
+
+func TestWKDTLSMinimumVersion(t *testing.T) {
+	tests := []wkdTLSMinimumCase{
+		{name: "inherit 1.2", global: "1.2", peerMax: tls.VersionTLS12},
+		{name: "inherit 1.3 rejects 1.2", global: "1.3", peerMax: tls.VersionTLS12, wantError: true},
+		{name: "lower WKD minimum", global: "1.3", override: "1.2", peerMax: tls.VersionTLS12},
+		{name: "raise WKD minimum", global: "1.2", override: "1.3", peerMax: tls.VersionTLS12, wantError: true},
+		{name: "inherit 1.3 accepts 1.3", global: "1.3", peerMax: tls.VersionTLS13},
+		{name: "override 1.3 accepts 1.3", global: "1.2", override: "1.3", peerMax: tls.VersionTLS13},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+				_, _ = writer.Write([]byte("key data"))
+			}))
+
+			server.TLS = &tls.Config{MaxVersion: test.peerMax}
+
+			server.StartTLS()
+			defer server.Close()
+
+			cfg := config.Default()
+			cfg.TLS.MinimumVersion = test.global
+			cfg.TLS.MinimumVersionOverride = map[string]string{"submission": "1.2", "delivery": "1.2"}
+
+			if test.override != "" {
+				cfg.TLS.MinimumVersionOverride["wkd"] = test.override
+			}
+
+			client := newWKDTestClient(server, cfg)
+
+			data, err := client.lookup(t.Context(), "bob@example.com")
+			if (err != nil) != test.wantError {
+				t.Fatalf("lookup error = %v, want error %v", err, test.wantError)
+			}
+
+			if !test.wantError && string(data) != "key data" {
+				t.Fatalf("unexpected key data: %q", data)
+			}
+
+			if test.wantError && !strings.Contains(err.Error(), "protocol version") {
+				t.Fatalf("unexpected TLS failure: %v", err)
+			}
+		})
+	}
 }
 
 func TestWKDLookupPolicy(t *testing.T) {
@@ -74,7 +130,7 @@ func TestWKDLookupPolicy(t *testing.T) {
 
 			defer server.Close()
 
-			client := newWKDTestClient(server)
+			client := newWKDTestClient(server, config.Default())
 
 			queries := make([]string, 0, 2)
 
@@ -162,7 +218,7 @@ func TestWKDLookupPolicy(t *testing.T) {
 }
 
 func TestWKDLookupCancellationAndAddressBudget(t *testing.T) {
-	client := newWKDClient()
+	client := newWKDClient(config.Default())
 
 	client.lookupIP = func(ctx context.Context, network, host string) ([]net.IP, error) {
 		ips := make([]net.IP, wkdMaxIPs+10)
@@ -212,7 +268,7 @@ func TestWKDLookupBoundsStreamingResponse(t *testing.T) {
 
 	defer server.Close()
 
-	client := newWKDTestClient(server)
+	client := newWKDTestClient(server, config.Default())
 
 	_, err := client.lookup(context.Background(), "bob@example.com")
 	if err == nil || !strings.Contains(err.Error(), "size limit") {
@@ -314,8 +370,8 @@ func TestWKDRejectsPacketResourceAbuse(t *testing.T) {
 	}
 }
 
-func newWKDTestClient(server *httptest.Server) *wkdClient {
-	client := newWKDClient()
+func newWKDTestClient(server *httptest.Server, cfg *config.Config) *wkdClient {
+	client := newWKDClient(cfg)
 
 	client.lookupIP = func(context.Context, string, string) ([]net.IP, error) {
 		return []net.IP{net.ParseIP("8.8.8.8")}, nil
@@ -327,11 +383,8 @@ func newWKDTestClient(server *httptest.Server) *wkdClient {
 		return dialer.DialContext(ctx, network, server.Listener.Addr().String())
 	}
 
-	client.tlsConfig = &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		RootCAs:    server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs,
-		ServerName: "example.com",
-	}
+	client.tlsConfig.RootCAs = server.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	client.tlsConfig.ServerName = "example.com"
 
 	return client
 }

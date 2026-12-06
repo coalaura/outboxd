@@ -60,7 +60,7 @@ func (r *Recipients) KeyID(recipient string) (string, bool, error) {
 
 // LoadRecipients reads local keys and discovers missing required keys when WKD is enabled.
 func LoadRecipients(cfg *config.Config) (*Recipients, error) {
-	return loadRecipients(cfg, newWKDClient().lookup)
+	return loadRecipients(cfg, newWKDClient(cfg).lookup)
 }
 
 func loadRecipients(cfg *config.Config, lookup func(context.Context, string) ([]byte, error)) (*Recipients, error) {

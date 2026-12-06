@@ -405,7 +405,7 @@ func configuredKeeper(cfg *config.Config) (*Keeper, error) {
 	return &Keeper{
 		certificateFile: certificateFile,
 		privateKeyFile:  privateKeyFile,
-		minimumVersion:  cfg.MinimumTLSVersion(),
+		minimumVersion:  cfg.MinimumTLSVersion("submission"),
 		hostname:        cfg.Server.Hostname,
 		mode:            cfg.TLS.Mode,
 	}, nil
