@@ -48,7 +48,7 @@ jobs:
         run: go test -race -covermode=atomic -coverpkg=./... -coverprofile=coverage.out ./...
 
       - name: Upload coverage to Codecov
-        if: ${{ !env.ACT }}
+        if: ${{ github.event_name == 'push' && !env.ACT }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
