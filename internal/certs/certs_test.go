@@ -66,6 +66,11 @@ func TestSelfSignedLeafNotCA(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	key, ok := leaf.PublicKey.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P384() {
+		t.Fatal("new self-signed certificate must use ECDSA P-384")
+	}
+
 	if leaf.IsCA {
 		t.Fatal("self-signed leaf must have IsCA=false")
 	}
@@ -93,6 +98,21 @@ func TestSelfSignedLeafNotCA(t *testing.T) {
 	err = leaf.VerifyHostname("mail.test.example")
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSelfSignedPreservesExistingP256Pair(t *testing.T) {
+	dir := t.TempDir()
+	writeTestPair(t, dir, "mail.test.example", time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
+
+	keeper, created, err := ensureWithDir(t, dir, "self_signed")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	key, ok := keeper.certificate.Leaf.PublicKey.(*ecdsa.PublicKey)
+	if created || !ok || key.Curve != elliptic.P256() {
+		t.Fatal("existing P-256 certificate replaced")
 	}
 }
 

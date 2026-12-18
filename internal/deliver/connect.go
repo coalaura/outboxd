@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net"
 	"time"
+
+	"github.com/coalaura/outboxd/internal/tlsinfo"
 )
 
 func (d *Deliverer) effectiveTLS() outboundTLS {
@@ -219,7 +221,11 @@ func (d *Deliverer) dialAndSession(ctx context.Context, mxHost string, ip net.IP
 		return nil, err
 	}
 
-	d.debugf("delivery SMTP session with %s (%s) ready: tls=true %s\n", mxHost, ip, trace)
+	if d.debugLog != nil {
+		state := client.tlsConn.ConnectionState()
+
+		d.debugf("delivery SMTP session with %s (%s) ready: tls=true %s %s\n", mxHost, ip, tlsinfo.Summary(&state), trace)
+	}
 
 	return client, nil
 }

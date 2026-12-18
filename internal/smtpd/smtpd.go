@@ -18,6 +18,7 @@ import (
 	pgpsign "github.com/coalaura/outboxd/internal/openpgp"
 	"github.com/coalaura/outboxd/internal/queue"
 	"github.com/coalaura/outboxd/internal/sign"
+	"github.com/coalaura/outboxd/internal/tlsinfo"
 	"github.com/emersion/go-smtp"
 )
 
@@ -34,6 +35,10 @@ const (
 type Logger interface {
 	Printf(format string, values ...any)
 	Println(values ...any)
+}
+
+type debugLogger interface {
+	Debugf(format string, values ...any)
 }
 
 // Server runs both submission listeners against a shared backend.
@@ -130,6 +135,14 @@ func (s *Server) newSMTP(cfg *config.Config, keeper *certs.Keeper) *smtp.Server 
 }
 
 func (s *Server) session(c *smtp.Conn) (smtp.Session, error) {
+	logger, debug := s.log.(debugLogger)
+	if s.cfg.LogLevel == "debug" && debug {
+		state, secure := c.TLSConnectionState()
+		if secure {
+			logger.Debugf("submission SMTP session from %s: tls=true %s\n", host(c), tlsinfo.Summary(&state))
+		}
+	}
+
 	return &session{server: s, conn: c, authDeadline: s.authDeadline(c.Conn())}, nil
 }
 

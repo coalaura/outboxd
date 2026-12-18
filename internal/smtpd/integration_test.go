@@ -82,6 +82,10 @@ func (l *captureLog) Printf(format string, values ...any) {
 	l.mu.Unlock()
 }
 
+func (l *captureLog) Debugf(format string, values ...any) {
+	l.Printf(format, values...)
+}
+
 func (l *captureLog) Println(values ...any) {
 	l.mu.Lock()
 	fmt.Fprintln(&l.text, values...)
@@ -410,6 +414,27 @@ func runTestSubmission(t *testing.T, srv *Server) {
 			t.Error("submission server did not stop")
 		}
 	})
+}
+
+func TestSubmissionTLSDebug(t *testing.T) {
+	srv, cfg, _, _, pool := testServerWithUser(t, "password")
+	log := &captureLog{}
+	srv.log = log
+	cfg.LogLevel = "debug"
+
+	runTestSubmission(t, srv)
+
+	client := dialSTARTTLS(t, srv.starttls.Addr, pool)
+	defer client.conn.Close()
+
+	state := client.conn.(*tls.Conn).ConnectionState()
+	fields := []string{`version="` + tls.VersionName(state.Version) + `"`, "cipher=" + tls.CipherSuiteName(state.CipherSuite), "key_exchange=" + state.CurveID.String(), "post_quantum="}
+
+	for _, field := range fields {
+		if !strings.Contains(log.String(), field) {
+			t.Errorf("missing %q in submission debug log: %s", field, log.String())
+		}
+	}
 }
 
 func beginMessage(t *testing.T, cl *smtpClient, bodyOpt string) {

@@ -47,7 +47,7 @@ func (cfg *Config) IsReady() error {
 	return errors.Join(problems...)
 }
 
-// Warnings reports non-fatal deliverability problems.
+// Warnings reports non-fatal security and deliverability problems.
 func (cfg *Config) Warnings() []string {
 	var warnings []string
 
@@ -63,12 +63,12 @@ func (cfg *Config) Warnings() []string {
 		warnings = append(warnings, "dns.dmarc_report_uri is empty; you will receive no DMARC reports and have no view of failures")
 	}
 
-	if cfg.Delivery.TLSMode == "opportunistic" {
-		warnings = append(warnings, "delivery.tls_mode is opportunistic; destinations without STARTTLS may receive plaintext when allow_plaintext is true")
+	if cfg.Delivery.PlaintextAllowed() {
+		warnings = append(warnings, "delivery.allow_plaintext permits plaintext delivery to destinations that do not advertise STARTTLS")
 	}
 
-	if cfg.Delivery.TLSMode == "opportunistic_insecure" {
-		warnings = append(warnings, "delivery.tls_mode is opportunistic_insecure; certificate verification is disabled for STARTTLS — development/legacy only")
+	if cfg.Delivery.InsecureTLSAllowed() {
+		warnings = append(warnings, "delivery STARTTLS certificate verification is disabled; the destination MX server is not authenticated")
 	}
 
 	for i := range cfg.Domains {

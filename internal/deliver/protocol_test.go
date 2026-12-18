@@ -1017,10 +1017,12 @@ func TestTLSVerifiedTrusted(t *testing.T) {
 
 	cfg := deliverCfg()
 
+	cfg.LogLevel = "debug"
 	cfg.Delivery.TLSMode = "opportunistic"
 	cfg.Delivery.RequireValidMXTLSCert = true
 
-	d := deliver.New(cfg, q, memLog{})
+	log := &recordingLog{}
+	d := deliver.New(cfg, q, log)
 
 	d.SetTLSRootCAs(pool)
 
@@ -1034,6 +1036,14 @@ func TestTLSVerifiedTrusted(t *testing.T) {
 
 	cancel()
 	<-done
+
+	fields := []string{`tls=true version="TLS 1.3"`, "cipher=TLS_", "key_exchange=", "post_quantum="}
+
+	for _, field := range fields {
+		if !log.contains(field) {
+			t.Errorf("missing %q in delivery debug log: %v", field, log.lines)
+		}
+	}
 
 	snaps := mx.snapshots()
 

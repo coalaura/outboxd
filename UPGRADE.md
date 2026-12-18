@@ -1,5 +1,11 @@
 # Upgrade Guide
 
+## Upgrading to v0.9.0
+
+New configurations require TLS 1.3 for submission and keep a TLS 1.2 minimum for outbound delivery and WKD. Loading or updating an existing configuration preserves its TLS minimums. To adopt the new submission policy, set `submission: "1.3"` under `tls.minimum_version_override` and restart after confirming client support. Prefer implicit TLS on port 465 for new clients.
+
+New development-only self-signed certificates use ECDSA P-384. Existing certificates need no replacement. Building from source requires Go 1.27.5 or newer.
+
 ## Upgrading to v0.8.0
 
 v0.8.0 adds bounded outbound SMTP connection reuse and a shared TLS minimum with per-path overrides. Existing v0.7.0 configurations still load and queued mail remains compatible; no queue migration is required. SMTP connection reuse is automatic and requires no configuration. Upgrades from v0.5.1 and earlier must first apply the [v0.6.0 configuration migration](#upgrading-to-v060) below.

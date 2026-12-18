@@ -44,6 +44,10 @@ func (l *recordingLog) Printf(format string, values ...any) {
 	l.mu.Unlock()
 }
 
+func (l *recordingLog) Debugf(format string, values ...any) {
+	l.Printf(format, values...)
+}
+
 func (l *recordingLog) Println(values ...any) {
 	l.mu.Lock()
 	l.lines = append(l.lines, fmt.Sprintln(values...))

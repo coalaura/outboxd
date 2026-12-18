@@ -29,7 +29,7 @@ type Client struct {
 	conn        net.Conn
 	text        *textproto.Conn
 	ext         map[string]string
-	tls         bool
+	tlsConn     *tls.Conn
 	command     time.Duration
 	submission  time.Duration
 	bounded     *boundedResponseConn
@@ -164,7 +164,7 @@ func (c *Client) StartTLS(cfg *tls.Config) error {
 	c.conn = tlsConn
 	c.bounded = &boundedResponseConn{Conn: tlsConn}
 	c.text = textproto.NewConn(c.bounded)
-	c.tls = true
+	c.tlsConn = tlsConn
 	c.ext = make(map[string]string)
 
 	return nil
@@ -172,7 +172,7 @@ func (c *Client) StartTLS(cfg *tls.Config) error {
 
 // TLS reports whether the session is encrypted.
 func (c *Client) TLS() bool {
-	return c.tls
+	return c.tlsConn != nil
 }
 
 // Mail issues MAIL FROM.

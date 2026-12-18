@@ -57,7 +57,7 @@ func (cfg *Config) marshal() ([]byte, error) {
 		"$.server.message_burst":                 {yaml.HeadComment(" token-bucket burst for messages (0 = hourly/60; otherwise no greater than hourly rate)")},
 		"$.server.recipient_burst":               {yaml.HeadComment(" token-bucket burst for recipients (0 = hourly/60; otherwise no greater than hourly rate)")},
 		"$.server.submission_addr":               {yaml.HeadComment(` STARTTLS submission listen address; default ":587"; empty disables`)},
-		"$.server.implicit_tls_addr":             {yaml.HeadComment(` implicit TLS submission listen address; default ":465"; empty disables`)},
+		"$.server.implicit_tls_addr":             {yaml.HeadComment(` implicit TLS submission listen address; default ":465" recommended for new clients; empty disables`)},
 		"$.server.max_connections":               {yaml.HeadComment(" global concurrent submission connections (maximum 3840; leaves room for bounded DATA, auth, and delivery workers)")},
 		"$.server.max_connections_per_ip":        {yaml.HeadComment(" per-IP concurrent submission connections (maximum 256 and no greater than global)")},
 		"$.server.auth_workers":                  {yaml.HeadComment(" concurrent Argon2id authentications (19 MiB each; maximum 8, 152 MiB total)")},
@@ -88,12 +88,12 @@ func (cfg *Config) marshal() ([]byte, error) {
 		"$.reply_rejection.write_timeout":          {yaml.HeadComment(" SMTP response write timeout (maximum 5m)")},
 
 		"$.tls":                           {yaml.HeadComment("\n# submission certificates and TLS version policy for all connections")},
-		"$.tls.mode":                      {yaml.HeadComment(` "self_signed" is development-only; use "files" with a publicly trusted certificate in production`)},
+		"$.tls.mode":                      {yaml.HeadComment(` "self_signed" is development-only (new keys use ECDSA P-384); use "files" with a publicly trusted certificate in production`)},
 		"$.tls.allow_self_signed_serving": {yaml.HeadComment(" explicit development-only opt-in required to serve with a self-signed certificate")},
 		"$.tls.certificate_file":          {yaml.HeadComment(" certificate chain; relative paths are resolved below data_directory")},
 		"$.tls.private_key_file":          {yaml.HeadComment(" TLS private key; relative paths are resolved below data_directory")},
-		"$.tls.minimum_version":           {yaml.HeadComment(` minimum TLS version for submission, delivery and WKD: "1.2" or "1.3"`)},
-		"$.tls.minimum_version_override":  {yaml.HeadComment(` optional per-path minimums: submission, delivery, wkd; each accepts "1.2" or "1.3", omitted paths inherit minimum_version`)},
+		"$.tls.minimum_version":           {yaml.HeadComment(` global TLS minimum: "1.2" (default for delivery and WKD) or "1.3"`)},
+		"$.tls.minimum_version_override":  {yaml.HeadComment(` optional minimums for submission, delivery and wkd; omitted paths inherit minimum_version. New configs set submission to "1.3" for both STARTTLS and implicit TLS`)},
 
 		"$.domains": {yaml.HeadComment("\n# sending domains (1 to 128); each has an independent DKIM key; the most specific domain matching From signs the message")},
 
@@ -105,7 +105,7 @@ func (cfg *Config) marshal() ([]byte, error) {
 		"$.openpgp.wkd_cache_directory":      {yaml.HeadComment(" private WKD cache beneath server.data_directory; successful keys are reused for up to 24h at load time, then refreshed; loaded keys remain startup state")},
 
 		"$.delivery":                                  {yaml.HeadComment("\n# outbound SMTP delivery and retry policy")},
-		"$.delivery.tls_mode":                         {yaml.HeadComment(` destination TLS policy (chosen before connect; never verified-then-insecure fallback): "opportunistic" (verify STARTTLS when offered; plaintext only if allow_plaintext), "required" (STARTTLS required, verified), "opportunistic_insecure" (STARTTLS without cert verification — legacy/dev only)`)},
+		"$.delivery.tls_mode":                         {yaml.HeadComment(` "required" (default) requires verified STARTTLS; "opportunistic" uses STARTTLS when offered and honors require_valid_mx_tls_certificate; "opportunistic_insecure" skips verification (legacy/dev only)`)},
 		"$.delivery.allow_plaintext":                  {yaml.HeadComment(" when true with opportunistic modes, allow destinations that do not advertise STARTTLS; advertised STARTTLS failures never fall back to plaintext")},
 		"$.delivery.bind_ipv4":                        {yaml.HeadComment(" optional local IPv4 bind for outbound MX connections (independent of dns.public_ipv4)")},
 		"$.delivery.bind_ipv6":                        {yaml.HeadComment(" optional local IPv6 bind for outbound MX connections")},

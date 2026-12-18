@@ -95,10 +95,11 @@ func Default() *Config {
 			WriteTimeout:        "30s",
 		},
 		TLS: TLS{
-			Mode:            "self_signed",
-			CertificateFile: "tls/server.crt",
-			PrivateKeyFile:  "tls/server.key",
-			MinimumVersion:  "1.2",
+			Mode:                   "self_signed",
+			CertificateFile:        "tls/server.crt",
+			PrivateKeyFile:         "tls/server.key",
+			MinimumVersion:         "1.2",
+			MinimumVersionOverride: map[string]string{"submission": "1.3"},
 		},
 		Domains: []Domain{{
 			Name: "example.invalid",

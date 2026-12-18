@@ -26,7 +26,7 @@ type generationTarget struct {
 }
 
 func (k *Keeper) generate(hostname string) error {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return err
 	}

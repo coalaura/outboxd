@@ -28,6 +28,8 @@ func TestSubmissionTLSMinimumVersion(t *testing.T) {
 	roots.AddCert(fixture.certificate.Leaf)
 
 	tests := []submissionTLSMinimumCase{
+		{name: "default rejects 1.2", peerMax: tls.VersionTLS12, wantError: true},
+		{name: "default accepts 1.3", peerMax: tls.VersionTLS13},
 		{name: "inherit 1.2", global: "1.2", peerMax: tls.VersionTLS12},
 		{name: "inherit 1.3 rejects 1.2", global: "1.3", peerMax: tls.VersionTLS12, wantError: true},
 		{name: "lower submission minimum", global: "1.3", override: "1.2", peerMax: tls.VersionTLS12},
@@ -43,8 +45,11 @@ func TestSubmissionTLSMinimumVersion(t *testing.T) {
 			cfg.TLS.Mode = "files"
 			cfg.TLS.CertificateFile = fixture.certificateFile
 			cfg.TLS.PrivateKeyFile = fixture.privateKeyFile
-			cfg.TLS.MinimumVersion = test.global
-			cfg.TLS.MinimumVersionOverride = map[string]string{"delivery": "1.2", "wkd": "1.2"}
+
+			if test.global != "" {
+				cfg.TLS.MinimumVersion = test.global
+				cfg.TLS.MinimumVersionOverride = map[string]string{"delivery": "1.2", "wkd": "1.2"}
+			}
 
 			if test.override != "" {
 				cfg.TLS.MinimumVersionOverride["submission"] = test.override
@@ -53,6 +58,11 @@ func TestSubmissionTLSMinimumVersion(t *testing.T) {
 			keeper, err := Load(cfg)
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			serverConfig := keeper.Config()
+			if serverConfig.CipherSuites != nil || serverConfig.CurvePreferences != nil {
+				t.Fatal("expected Go's default cipher suites and key exchanges")
 			}
 
 			serverConn, clientConn := net.Pipe()
@@ -67,7 +77,7 @@ func TestSubmissionTLSMinimumVersion(t *testing.T) {
 			serverResult := make(chan error, 1)
 
 			go func() {
-				server := tls.Server(serverConn, keeper.Config())
+				server := tls.Server(serverConn, serverConfig)
 				serverResult <- server.Handshake()
 			}()
 

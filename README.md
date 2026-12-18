@@ -23,7 +23,7 @@ The intended setup is one complete, understandable configuration file and one pr
 - A publicly trusted TLS certificate for the submission hostname. Certificate files are configured with `tls.mode: files`.
 - A private local filesystem for `data_directory`. Put it on a quota-controlled volume if disk exhaustion matters.
 
-outboxd listens for authenticated submission on port 587 (STARTTLS) and port 465 (implicit TLS) by default. It sends mail outbound on TCP port 25. The optional reply-rejection feature is disabled by default; unless explicitly enabled, outboxd never listens for internet mail on port 25.
+For new clients, use authenticated submission with implicit TLS on port 465. Port 587 with STARTTLS is also enabled by default. outboxd sends mail outbound on TCP port 25. The optional reply-rejection feature is disabled by default; unless explicitly enabled, outboxd never listens for internet mail on port 25.
 
 ## Install
 
@@ -60,7 +60,7 @@ Inspect the release page rather than guessing a checksum. The archive's top-leve
 
 ### Build from source
 
-Go 1.26.6 or newer is required. Build the binary, assemble the same payload and run the same setup script:
+Go 1.27.5 or newer is required. Build the binary, assemble the same payload and run the same setup script:
 
 ```bash
 git clone https://github.com/coalaura/outboxd.git
@@ -202,16 +202,24 @@ outboxd derives a minimized public key containing the primary public key, exactl
 
 Discovery is not a substitute for key trust. WKD authenticates publication through the domain's HTTPS deployment, Autocrypt provides in-band discovery and continuity rather than strong identity authentication and OPENPGPKEY depends on DNSSEC. Publish fingerprints through an independent trusted channel when identity assurance matters.
 
-## TLS Certificates
+## TLS Policy and Certificates
 
-`tls.minimum_version` sets the TLS floor for both submission listeners, outbound SMTP delivery and WKD HTTPS lookups. It accepts `"1.2"` (the default) or `"1.3"`; connections negotiate the highest mutually supported version. Optional entries in `tls.minimum_version_override` can raise or lower the floor for `submission`, `delivery` or `wkd`; omitted paths inherit the global minimum. For example, the following requires TLS 1.3 except for outbound SMTP, which also permits TLS 1.2. Version policy changes require a restart.
+New configurations require TLS 1.3 for both submission listeners (implicit TLS and STARTTLS). Outbound SMTP delivery and WKD HTTPS lookups accept TLS 1.2 or newer. These are the generated settings:
 
 ```yaml
 tls:
-  minimum_version: "1.3"
+  minimum_version: "1.2"
   minimum_version_override:
-    delivery: "1.2"
+    submission: "1.3"
 ```
+
+`tls.minimum_version` defaults to `"1.2"`. Each override (`submission`, `delivery`, `wkd`) accepts `"1.2"` or `"1.3"`. Omitted paths inherit the global minimum, including when you update an existing configuration. Restart after changing version policy.
+
+outboxd uses Go's default cipher suites and key exchange preferences. With `log_level: debug`, submission and outbound SMTP session logs show the negotiated TLS version, cipher suite, key exchange and whether the exchange includes a post-quantum algorithm. The `post_quantum` flag describes key exchange only, independent of the certificate.
+
+Outbound delivery requires verified STARTTLS by default. Startup warnings report whether the configured policy allows plaintext delivery or skips MX certificate verification. Plaintext is possible only when the destination does not advertise STARTTLS. A failed STARTTLS attempt never triggers a retry in plaintext or with weaker verification.
+
+`self_signed` is for development only. Newly generated self-signed certificates use ECDSA P-384. Existing certificate and key files are preserved.
 
 Certificate deployment is intentionally left to the operator so outboxd can be used with any certificate authority or existing automation. The `outboxd` service account must be able to read both configured files. On Unix, the private key must have no group or other permission bits; use mode `0600` and ownership that permits the service account to read it. Do not weaken the key permissions to make an external certificate directory accessible. Copying or deploying certificate material into a private location such as `/opt/outboxd/data/tls` is one compatible approach, but outboxd does not prescribe or install that automation.
 

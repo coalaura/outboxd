@@ -56,6 +56,9 @@ func LoadFile(path string) (*Config, error) {
 	cfg.Users = nil
 	cfg.Domains = nil
 
+	// Only new files get a submission override. Omitted paths inherit the file's global floor.
+	cfg.TLS.MinimumVersionOverride = nil
+
 	dec := yaml.NewDecoder(bytes.NewReader(raw), yaml.DisallowUnknownField())
 
 	err = dec.Decode(cfg)

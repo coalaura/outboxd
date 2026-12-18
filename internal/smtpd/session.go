@@ -2,8 +2,8 @@ package smtpd
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -241,5 +241,5 @@ func (s *session) tls() string {
 		return ""
 	}
 
-	return fmt.Sprintf("TLS%x", state.Version)
+	return tls.VersionName(state.Version)
 }
